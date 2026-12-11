@@ -106,7 +106,7 @@ const App = () => {
 
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto px-2 lg:px-0">
-          <div className="mx-auto w-full py-3 max-w-[750px] space-y-5">
+          <div className="mx-auto w-full max-w-187.5 space-y-5 py-3">
             <MainContent />
           </div>
         </div>
