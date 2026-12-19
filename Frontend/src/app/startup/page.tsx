@@ -1,10 +1,11 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   ArrowDownRight,
   ArrowUpRight,
   Check,
   CheckCircle2,
   History,
+  MoreVertical,
   Pencil,
   Plus,
   Trash2,
@@ -66,12 +67,20 @@ const StartupPage = () => {
   const [date, setDate] = useState(getToday);
   const [formError, setFormError] = useState("");
   const [confirmEnd, setConfirmEnd] = useState(false);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editType, setEditType] = useState<StartupEntryType>("EXPENSE");
   const [editTitle, setEditTitle] = useState("");
   const [editAmount, setEditAmount] = useState("");
   const [editDate, setEditDate] = useState("");
+
+  useEffect(() => {
+    if (!openMenuId) return;
+    const handleClose = () => setOpenMenuId(null);
+    document.addEventListener("click", handleClose);
+    return () => document.removeEventListener("click", handleClose);
+  }, [openMenuId]);
 
   const summary = useMemo(() => {
     let totalIncome = 0;
@@ -385,7 +394,7 @@ const StartupPage = () => {
       </form>
 
       {/* Active Cycle Entries */}
-      <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
+      <section className="rounded-2xl border border-gray-200 bg-white">
         <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3 sm:px-5">
           <h2 className="text-sm font-bold text-gray-900">
             চলমান হিসাব ({startupData.entries.length})
@@ -496,25 +505,53 @@ const StartupPage = () => {
                     {formatMoney(entry.amount)}
                   </p>
 
-                  <button
-                    type="button"
-                    onClick={() => startEditing(entry)}
-                    disabled={isDeleting}
-                    className="rounded-lg p-1.5 text-gray-400 hover:bg-indigo-50 hover:text-indigo-600 disabled:opacity-50"
-                    aria-label={`${entry.title} edit`}
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </button>
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setOpenMenuId((prev) =>
+                          prev === entry.id ? null : entry.id
+                        );
+                      }}
+                      className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                      aria-label={`${entry.title} actions`}
+                    >
+                      <MoreVertical className="h-4 w-4" />
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteEntry(entry)}
-                    disabled={isDeleting}
-                    className="rounded-lg p-1.5 text-gray-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
-                    aria-label={`${entry.title} delete`}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                    {openMenuId === entry.id && (
+                      <div
+                        onClick={(event) => event.stopPropagation()}
+                        className="absolute right-0 z-20 mt-1 w-32 rounded-xl border border-gray-200 bg-white py-1 shadow-lg"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            startEditing(entry);
+                          }}
+                          disabled={isDeleting}
+                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                        >
+                          <Pencil className="h-3.5 w-3.5 text-indigo-600" />
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            handleDeleteEntry(entry);
+                          }}
+                          disabled={isDeleting}
+                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Delete
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               )
             )}
