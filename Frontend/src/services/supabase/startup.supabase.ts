@@ -5,6 +5,7 @@ import type {
   StartupCycle,
   StartupData,
   StartupEntry,
+  UpdateStartupEntryPayload,
 } from "@/types";
 
 const getStartupData = async (): Promise<StartupData> => {
@@ -119,6 +120,30 @@ const createStartupEntry = async (
   return data as StartupEntry;
 };
 
+const updateStartupEntry = async (
+  payload: UpdateStartupEntryPayload
+): Promise<StartupEntry> => {
+  const userId = await getActiveUserId();
+  const { data, error } = await supabase
+    .from("startup_entries")
+    .update({
+      type: payload.type,
+      title: payload.title.trim(),
+      amount: payload.amount,
+      date: payload.date,
+    })
+    .eq("id", payload.id)
+    .eq("user_id", userId)
+    .select()
+    .single();
+
+  if (error) {
+    throw new Error(error.message || "Failed to update startup entry");
+  }
+
+  return data as StartupEntry;
+};
+
 const deleteStartupEntry = async (id: string): Promise<void> => {
   const userId = await getActiveUserId();
   const { error } = await supabase
@@ -223,6 +248,7 @@ const deleteEndedCycle = async (cycleId: string): Promise<void> => {
 const startupServices = {
   getStartupData,
   createStartupEntry,
+  updateStartupEntry,
   deleteStartupEntry,
   endStartupCycle,
   deleteEndedCycle,

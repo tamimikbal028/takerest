@@ -2,13 +2,17 @@ import { useMemo, useState, type FormEvent } from "react";
 import {
   ArrowDownRight,
   ArrowUpRight,
+  Check,
   CheckCircle2,
   History,
+  Pencil,
   Plus,
   Trash2,
+  X,
 } from "lucide-react";
 import startupHooks from "@/hooks/useStartup";
-import type { StartupEntryType } from "@/types";
+import { confirm } from "@/utils/sweetAlert";
+import type { StartupEntry, StartupEntryType } from "@/types";
 
 const getToday = () => {
   const now = new Date();
@@ -39,6 +43,8 @@ const StartupPage = () => {
     startupHooks.useStartupData();
   const { mutate: createEntry, isPending: isCreating } =
     startupHooks.useCreateStartupEntry();
+  const { mutate: updateEntry, isPending: isUpdating } =
+    startupHooks.useUpdateStartupEntry();
   const { mutate: deleteEntry, isPending: isDeleting } =
     startupHooks.useDeleteStartupEntry();
   const { mutate: endCycle, isPending: isEnding } =
@@ -52,6 +58,12 @@ const StartupPage = () => {
   const [date, setDate] = useState(getToday);
   const [formError, setFormError] = useState("");
   const [confirmEnd, setConfirmEnd] = useState(false);
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editType, setEditType] = useState<StartupEntryType>("EXPENSE");
+  const [editTitle, setEditTitle] = useState("");
+  const [editAmount, setEditAmount] = useState("");
+  const [editDate, setEditDate] = useState("");
 
   const summary = useMemo(() => {
     let totalIncome = 0;
@@ -101,6 +113,51 @@ const StartupPage = () => {
     setAmount("");
   };
 
+  const startEditing = (entry: StartupEntry) => {
+    setEditingId(entry.id);
+    setEditType(entry.type);
+    setEditTitle(entry.title);
+    setEditAmount(String(entry.amount));
+    setEditDate(entry.date);
+    setFormError("");
+  };
+
+  const cancelEditing = () => {
+    setEditingId(null);
+  };
+
+  const handleSaveEdit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!editingId) return;
+
+    const parsedAmount = Number(editAmount);
+    if (
+      !editTitle.trim() ||
+      !Number.isFinite(parsedAmount) ||
+      parsedAmount <= 0 ||
+      !editDate
+    ) {
+      setFormError("বিবরণ, তারিখ এবং সঠিক টাকার পরিমাণ দিন।");
+      return;
+    }
+
+    updateEntry(
+      {
+        id: editingId,
+        type: editType,
+        title: editTitle.trim(),
+        amount: parsedAmount,
+        date: editDate,
+      },
+      {
+        onSuccess: () => {
+          setEditingId(null);
+          setFormError("");
+        },
+      }
+    );
+  };
+
   const handleEndCycle = () => {
     if (startupData.entries.length === 0) return;
 
@@ -122,6 +179,32 @@ const StartupPage = () => {
         },
       }
     );
+  };
+
+  const handleDeleteEntry = async (entry: StartupEntry) => {
+    const ok = await confirm({
+      title: "Delete entry?",
+      text: `"${entry.title}" (${formatMoney(entry.amount)}) ডিলিট করতে চান?`,
+      confirmButtonText: "Delete",
+      cancelButtonText: "Cancel",
+      isDanger: true,
+    });
+    if (ok) {
+      deleteEntry(entry.id);
+    }
+  };
+
+  const handleDeleteEndedCycle = async (cycleId: string) => {
+    const ok = await confirm({
+      title: "Delete history?",
+      text: "এই End করা হিসাবের রেকর্ডটি ডিলিট করতে চান?",
+      confirmButtonText: "Delete",
+      cancelButtonText: "Cancel",
+      isDanger: true,
+    });
+    if (ok) {
+      deleteEndedCycle(cycleId);
+    }
   };
 
   if (isLoading) {
@@ -307,57 +390,126 @@ const StartupPage = () => {
           </div>
         ) : (
           <div className="divide-y divide-gray-100">
-            {startupData.entries.map((entry) => (
-              <div
-                key={entry.id}
-                className="flex items-center gap-3 px-4 py-3 sm:px-5"
-              >
+            {startupData.entries.map((entry) =>
+              editingId === entry.id ? (
+                <form
+                  key={entry.id}
+                  onSubmit={handleSaveEdit}
+                  className="grid gap-2 bg-gray-50 px-4 py-3 sm:grid-cols-12 sm:items-center sm:px-5"
+                >
+                  <select
+                    value={editType}
+                    onChange={(event) =>
+                      setEditType(event.target.value as StartupEntryType)
+                    }
+                    className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-semibold outline-none focus:border-indigo-500 sm:col-span-2"
+                  >
+                    <option value="EXPENSE">Expense</option>
+                    <option value="INCOME">Income</option>
+                  </select>
+                  <input
+                    value={editTitle}
+                    onChange={(event) => setEditTitle(event.target.value)}
+                    placeholder="বিবরণ"
+                    className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-indigo-500 sm:col-span-4"
+                  />
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={editAmount}
+                    onChange={(event) => setEditAmount(event.target.value)}
+                    placeholder="টাকা"
+                    className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-indigo-500 sm:col-span-2"
+                  />
+                  <input
+                    type="date"
+                    value={editDate}
+                    onChange={(event) => setEditDate(event.target.value)}
+                    className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500 sm:col-span-2"
+                  />
+                  <div className="flex items-center justify-end gap-1 sm:col-span-2">
+                    <button
+                      type="submit"
+                      disabled={isUpdating}
+                      className="rounded-lg bg-indigo-600 p-1.5 text-white hover:bg-indigo-700 disabled:opacity-50"
+                      aria-label="Save entry"
+                    >
+                      <Check className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={cancelEditing}
+                      disabled={isUpdating}
+                      className="rounded-lg border border-gray-200 bg-white p-1.5 text-gray-500 hover:bg-gray-100"
+                      aria-label="Cancel edit"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                </form>
+              ) : (
                 <div
-                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                    entry.type === "INCOME"
-                      ? "bg-emerald-50 text-emerald-600"
-                      : "bg-rose-50 text-rose-600"
-                  }`}
+                  key={entry.id}
+                  className="flex items-center gap-3 px-4 py-3 sm:px-5"
                 >
-                  {entry.type === "INCOME" ? (
-                    <ArrowUpRight className="h-4 w-4" />
-                  ) : (
-                    <ArrowDownRight className="h-4 w-4" />
-                  )}
-                </div>
+                  <div
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                      entry.type === "INCOME"
+                        ? "bg-emerald-50 text-emerald-600"
+                        : "bg-rose-50 text-rose-600"
+                    }`}
+                  >
+                    {entry.type === "INCOME" ? (
+                      <ArrowUpRight className="h-4 w-4" />
+                    ) : (
+                      <ArrowDownRight className="h-4 w-4" />
+                    )}
+                  </div>
 
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-gray-900">
-                    {entry.title}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-gray-900">
+                      {entry.title}
+                    </p>
+                    <p className="text-xs text-gray-400">
+                      {entry.date} •{" "}
+                      {entry.type === "INCOME" ? "Income" : "Expense"}
+                    </p>
+                  </div>
+
+                  <p
+                    className={`text-sm font-bold ${
+                      entry.type === "INCOME"
+                        ? "text-emerald-600"
+                        : "text-rose-600"
+                    }`}
+                  >
+                    {entry.type === "INCOME" ? "+" : "-"}
+                    {formatMoney(entry.amount)}
                   </p>
-                  <p className="text-xs text-gray-400">
-                    {entry.date} •{" "}
-                    {entry.type === "INCOME" ? "Income" : "Expense"}
-                  </p>
+
+                  <button
+                    type="button"
+                    onClick={() => startEditing(entry)}
+                    disabled={isDeleting}
+                    className="rounded-lg p-1.5 text-gray-400 hover:bg-indigo-50 hover:text-indigo-600 disabled:opacity-50"
+                    aria-label={`${entry.title} edit`}
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteEntry(entry)}
+                    disabled={isDeleting}
+                    className="rounded-lg p-1.5 text-gray-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+                    aria-label={`${entry.title} delete`}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
                 </div>
-
-                <p
-                  className={`text-sm font-bold ${
-                    entry.type === "INCOME"
-                      ? "text-emerald-600"
-                      : "text-rose-600"
-                  }`}
-                >
-                  {entry.type === "INCOME" ? "+" : "-"}
-                  {formatMoney(entry.amount)}
-                </p>
-
-                <button
-                  type="button"
-                  onClick={() => deleteEntry(entry.id)}
-                  disabled={isDeleting}
-                  className="rounded-lg p-1.5 text-gray-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
-                  aria-label={`${entry.title} delete`}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
+              )
+            )}
           </div>
         )}
       </section>
@@ -407,7 +559,7 @@ const StartupPage = () => {
 
                 <button
                   type="button"
-                  onClick={() => deleteEndedCycle(cycle.id)}
+                  onClick={() => handleDeleteEndedCycle(cycle.id)}
                   disabled={isDeletingCycle}
                   className="rounded-lg p-1.5 text-gray-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
                   aria-label="Delete ended cycle"

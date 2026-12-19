@@ -21,6 +21,14 @@ export interface CreateStartupEntryPayload {
   note?: string;
 }
 
+export interface UpdateStartupEntryPayload {
+  id: string;
+  type: StartupEntryType;
+  title: string;
+  amount: number;
+  date: string;
+}
+
 export interface StartupCycle {
   id: string;
   user_id?: string;

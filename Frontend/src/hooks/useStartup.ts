@@ -7,6 +7,7 @@ import type {
   EndStartupCyclePayload,
   StartupData,
   StartupEntry,
+  UpdateStartupEntryPayload,
 } from "@/types";
 
 const useStartupData = () => {
@@ -34,6 +35,21 @@ const useCreateStartupEntry = () => {
     },
     onError: (err) => {
       toast.error(err.message || "Failed to add startup entry");
+    },
+  });
+};
+
+const useUpdateStartupEntry = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation<StartupEntry, Error, UpdateStartupEntryPayload>({
+    mutationFn: (payload) => startupServices.updateStartupEntry(payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [STARTUP_KEYS.DATA] });
+      toast.success("হিসাব আপডেট করা হয়েছে।");
+    },
+    onError: (err) => {
+      toast.error(err.message || "Failed to update startup entry");
     },
   });
 };
@@ -92,6 +108,7 @@ const useDeleteEndedCycle = () => {
 const startupHooks = {
   useStartupData,
   useCreateStartupEntry,
+  useUpdateStartupEntry,
   useDeleteStartupEntry,
   useEndStartupCycle,
   useDeleteEndedCycle,
