@@ -29,12 +29,20 @@ const formatMoney = (amount: number) => {
   })}`;
 };
 
+const formatDate = (dateStr: string) => {
+  if (!dateStr) return "";
+  const [year, month, day] = dateStr.split("-");
+  if (!year || !month || !day) return dateStr;
+  return `${day}/${month}/${year}`;
+};
+
 const formatDateTime = (iso: string | null) => {
   if (!iso) return "";
-  return new Date(iso).toLocaleDateString("en-US", {
-    day: "numeric",
-    month: "short",
+  return new Date(iso).toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "2-digit",
     year: "numeric",
+    timeZone: "Asia/Dhaka",
   });
 };
 
@@ -472,7 +480,7 @@ const StartupPage = () => {
                       {entry.title}
                     </p>
                     <p className="text-xs text-gray-400">
-                      {entry.date} •{" "}
+                      {formatDate(entry.date)} •{" "}
                       {entry.type === "INCOME" ? "Income" : "Expense"}
                     </p>
                   </div>
