@@ -8,6 +8,7 @@ import {
   Coins,
   StickyNote,
   Target,
+  BriefcaseBusiness,
 } from "lucide-react";
 import authHooks from "@/hooks/useAuth";
 
@@ -37,6 +38,12 @@ const Sidebar = ({ onClose }: SidebarProps) => {
       label: "Finances",
       path: "/finance",
       active: location.pathname.startsWith("/finance"),
+    },
+    {
+      icon: BriefcaseBusiness,
+      label: "Startup Funds",
+      path: "/startup",
+      active: location.pathname.startsWith("/startup"),
     },
     {
       icon: StickyNote,

@@ -69,6 +69,16 @@ export const routes: RouteConfig[] = [
     category: "main",
   },
 
+  // Independent Startup Funds Tracker
+  {
+    path: "/startup",
+    display: true,
+    Component: lazy(() => import("@/app/startup/page")),
+    requireAuth: true,
+    title: "Startup Funds - Take Rest",
+    category: "main",
+  },
+
   // Notes & Scratchpad
   {
     path: "/notes",

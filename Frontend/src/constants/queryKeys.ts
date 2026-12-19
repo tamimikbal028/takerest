@@ -28,6 +28,10 @@ const GOAL_KEYS = {
   GOALS: "DAILY_GOALS",
 } as const;
 
+const STARTUP_KEYS = {
+  DATA: "STARTUP_DATA",
+} as const;
+
 export {
   AUTH_KEYS,
   TRACKER_KEYS,
@@ -35,4 +39,5 @@ export {
   SIN_KEYS,
   NOTE_KEYS,
   GOAL_KEYS,
+  STARTUP_KEYS,
 };

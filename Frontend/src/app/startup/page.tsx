@@ -1,0 +1,426 @@
+import { useMemo, useState, type FormEvent } from "react";
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  CheckCircle2,
+  History,
+  Plus,
+  Trash2,
+} from "lucide-react";
+import startupHooks from "@/hooks/useStartup";
+import type { StartupEntryType } from "@/types";
+
+const getToday = () => {
+  const now = new Date();
+  const offset = now.getTimezoneOffset();
+  return new Date(now.getTime() - offset * 60_000)
+    .toISOString()
+    .slice(0, 10);
+};
+
+const formatMoney = (amount: number) => {
+  const sign = amount < 0 ? "-" : "";
+  return `${sign}৳ ${Math.abs(amount).toLocaleString("en-IN", {
+    maximumFractionDigits: 2,
+  })}`;
+};
+
+const formatDateTime = (iso: string | null) => {
+  if (!iso) return "";
+  return new Date(iso).toLocaleDateString("en-US", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+const StartupPage = () => {
+  const { startupData, isLoading, isError, error } =
+    startupHooks.useStartupData();
+  const { mutate: createEntry, isPending: isCreating } =
+    startupHooks.useCreateStartupEntry();
+  const { mutate: deleteEntry, isPending: isDeleting } =
+    startupHooks.useDeleteStartupEntry();
+  const { mutate: endCycle, isPending: isEnding } =
+    startupHooks.useEndStartupCycle();
+  const { mutate: deleteEndedCycle, isPending: isDeletingCycle } =
+    startupHooks.useDeleteEndedCycle();
+
+  const [entryType, setEntryType] = useState<StartupEntryType>("EXPENSE");
+  const [title, setTitle] = useState("");
+  const [amount, setAmount] = useState("");
+  const [date, setDate] = useState(getToday);
+  const [formError, setFormError] = useState("");
+  const [confirmEnd, setConfirmEnd] = useState(false);
+
+  const summary = useMemo(() => {
+    let totalIncome = 0;
+    let totalExpense = 0;
+
+    startupData.entries.forEach((entry) => {
+      if (entry.type === "INCOME") {
+        totalIncome += Number(entry.amount) || 0;
+      } else if (entry.type === "EXPENSE") {
+        totalExpense += Number(entry.amount) || 0;
+      }
+    });
+
+    const profit = totalIncome - totalExpense;
+    const tenPercent = profit > 0 ? profit * 0.1 : 0;
+
+    return {
+      totalIncome,
+      totalExpense,
+      profit,
+      tenPercent,
+    };
+  }, [startupData.entries]);
+
+  const handleAddEntry = (event: FormEvent) => {
+    event.preventDefault();
+
+    const parsedAmount = Number(amount);
+    if (
+      !title.trim() ||
+      !Number.isFinite(parsedAmount) ||
+      parsedAmount <= 0 ||
+      !date
+    ) {
+      setFormError("বিবরণ, তারিখ এবং সঠিক টাকার পরিমাণ দিন।");
+      return;
+    }
+
+    createEntry({
+      type: entryType,
+      title: title.trim(),
+      amount: parsedAmount,
+      date,
+    });
+    setFormError("");
+    setTitle("");
+    setAmount("");
+  };
+
+  const handleEndCycle = () => {
+    if (startupData.entries.length === 0) return;
+
+    const earliestEntry = startupData.entries.at(-1);
+    endCycle(
+      {
+        activeCycleId: startupData.activeCycleId,
+        entryIds: startupData.entries.map((e) => e.id),
+        startedAt: earliestEntry?.created_at,
+        total_income: summary.totalIncome,
+        total_expense: summary.totalExpense,
+        profit: summary.profit,
+        ten_percent: summary.tenPercent,
+        entry_count: startupData.entries.length,
+      },
+      {
+        onSuccess: () => {
+          setConfirmEnd(false);
+        },
+      }
+    );
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-64 items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-6 pb-14">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900">
+            Startup
+          </h1>
+          <p className="text-sm text-gray-500">
+            খরচ, আয়, লাভ ও লাভের ১০% হিসাব
+          </p>
+        </div>
+
+        {startupData.entries.length > 0 && (
+          <div className="flex items-center gap-2">
+            {confirmEnd ? (
+              <>
+                <button
+                  type="button"
+                  onClick={handleEndCycle}
+                  disabled={isEnding}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-gray-900 px-4 py-2 text-sm font-semibold text-white hover:bg-gray-800 disabled:opacity-60"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  {isEnding ? "Ending..." : "Confirm End"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmEnd(false)}
+                  disabled={isEnding}
+                  className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmEnd(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50"
+              >
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                End করুন
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {(isError || formError) && (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
+          {error?.message || formError}
+        </div>
+      )}
+
+      {/* 4 Simple Summary Cards */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-2xl border border-gray-200 bg-white p-4">
+          <p className="text-xs font-medium text-gray-500">Income (আয়)</p>
+          <p className="mt-1.5 text-xl font-bold text-emerald-600">
+            {formatMoney(summary.totalIncome)}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-gray-200 bg-white p-4">
+          <p className="text-xs font-medium text-gray-500">Expense (খরচ)</p>
+          <p className="mt-1.5 text-xl font-bold text-rose-600">
+            {formatMoney(summary.totalExpense)}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-gray-200 bg-white p-4">
+          <p className="text-xs font-medium text-gray-500">
+            {summary.profit >= 0 ? "Profit (লাভ)" : "Loss (ক্ষতি)"}
+          </p>
+          <p
+            className={`mt-1.5 text-xl font-bold ${
+              summary.profit >= 0 ? "text-gray-900" : "text-rose-600"
+            }`}
+          >
+            {formatMoney(summary.profit)}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-indigo-100 bg-indigo-50 p-4">
+          <p className="text-xs font-medium text-indigo-700">
+            10% of Profit
+          </p>
+          <p className="mt-1.5 text-xl font-bold text-indigo-900">
+            {formatMoney(summary.tenPercent)}
+          </p>
+        </div>
+      </div>
+
+      {/* Simple Add Form */}
+      <form
+        onSubmit={handleAddEntry}
+        className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5"
+      >
+        <div className="mb-4 flex gap-2">
+          <button
+            type="button"
+            onClick={() => setEntryType("EXPENSE")}
+            className={`flex-1 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+              entryType === "EXPENSE"
+                ? "bg-rose-600 text-white"
+                : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+            }`}
+          >
+            Expense (খরচ)
+          </button>
+          <button
+            type="button"
+            onClick={() => setEntryType("INCOME")}
+            className={`flex-1 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+              entryType === "INCOME"
+                ? "bg-emerald-600 text-white"
+                : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+            }`}
+          >
+            Income (আয়)
+          </button>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-4">
+          <input
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="বিবরণ (যেমন: Server, Client)"
+            className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-indigo-500 sm:col-span-2"
+          />
+          <input
+            type="number"
+            min="0.01"
+            step="0.01"
+            value={amount}
+            onChange={(event) => setAmount(event.target.value)}
+            placeholder="টাকা"
+            className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-indigo-500"
+          />
+          <input
+            type="date"
+            value={date}
+            onChange={(event) => setDate(event.target.value)}
+            className="rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-indigo-500"
+          />
+        </div>
+
+        <button
+          type="submit"
+          disabled={isCreating}
+          className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <Plus className="h-4 w-4" />
+          {isCreating
+            ? "Adding..."
+            : entryType === "EXPENSE"
+              ? "খরচ যোগ করুন"
+              : "আয় যোগ করুন"}
+        </button>
+      </form>
+
+      {/* Active Cycle Entries */}
+      <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
+        <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3 sm:px-5">
+          <h2 className="text-sm font-bold text-gray-900">
+            চলমান হিসাব ({startupData.entries.length})
+          </h2>
+        </div>
+
+        {startupData.entries.length === 0 ? (
+          <div className="px-4 py-10 text-center text-sm text-gray-400">
+            এখনো কোনো খরচ বা আয় যোগ করা হয়নি।
+          </div>
+        ) : (
+          <div className="divide-y divide-gray-100">
+            {startupData.entries.map((entry) => (
+              <div
+                key={entry.id}
+                className="flex items-center gap-3 px-4 py-3 sm:px-5"
+              >
+                <div
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                    entry.type === "INCOME"
+                      ? "bg-emerald-50 text-emerald-600"
+                      : "bg-rose-50 text-rose-600"
+                  }`}
+                >
+                  {entry.type === "INCOME" ? (
+                    <ArrowUpRight className="h-4 w-4" />
+                  ) : (
+                    <ArrowDownRight className="h-4 w-4" />
+                  )}
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-gray-900">
+                    {entry.title}
+                  </p>
+                  <p className="text-xs text-gray-400">
+                    {entry.date} •{" "}
+                    {entry.type === "INCOME" ? "Income" : "Expense"}
+                  </p>
+                </div>
+
+                <p
+                  className={`text-sm font-bold ${
+                    entry.type === "INCOME"
+                      ? "text-emerald-600"
+                      : "text-rose-600"
+                  }`}
+                >
+                  {entry.type === "INCOME" ? "+" : "-"}
+                  {formatMoney(entry.amount)}
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => deleteEntry(entry.id)}
+                  disabled={isDeleting}
+                  className="rounded-lg p-1.5 text-gray-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+                  aria-label={`${entry.title} delete`}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Ended Cycles History */}
+      {startupData.endedCycles.length > 0 && (
+        <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
+          <div className="flex items-center gap-2 border-b border-gray-100 px-4 py-3 sm:px-5">
+            <History className="h-4 w-4 text-gray-500" />
+            <h2 className="text-sm font-bold text-gray-900">
+              আগের End করা হিসাব ({startupData.endedCycles.length})
+            </h2>
+          </div>
+
+          <div className="divide-y divide-gray-100">
+            {startupData.endedCycles.map((cycle) => (
+              <div
+                key={cycle.id}
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5"
+              >
+                <div>
+                  <p className="text-xs font-semibold text-gray-500">
+                    Ended: {formatDateTime(cycle.ended_at)}
+                    {cycle.entry_count ? ` • ${cycle.entry_count} entries` : ""}
+                  </p>
+                  <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                    <span className="text-emerald-600 font-semibold">
+                      Income: {formatMoney(Number(cycle.total_income))}
+                    </span>
+                    <span className="text-rose-600 font-semibold">
+                      Expense: {formatMoney(Number(cycle.total_expense))}
+                    </span>
+                    <span
+                      className={`font-bold ${
+                        Number(cycle.profit) >= 0
+                          ? "text-gray-900"
+                          : "text-rose-600"
+                      }`}
+                    >
+                      Profit: {formatMoney(Number(cycle.profit))}
+                    </span>
+                    <span className="font-bold text-indigo-700">
+                      10%: {formatMoney(Number(cycle.ten_percent))}
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => deleteEndedCycle(cycle.id)}
+                  disabled={isDeletingCycle}
+                  className="rounded-lg p-1.5 text-gray-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+                  aria-label="Delete ended cycle"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+};
+
+export default StartupPage;
